@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -286,6 +287,12 @@ func extractIPFromPeerURL(rawURL string) string {
 	return u.Hostname()
 }
 
+// peerURLForHost builds the etcd peer URL for a host. IPv6 addresses are
+// bracketed, e.g. fd00::1 -> https://[fd00::1]:2380.
+func peerURLForHost(host string) string {
+	return "https://" + net.JoinHostPort(host, "2380")
+}
+
 func (t *AddMemberTask) getMembers(client transport.Client, containerID string) (*clientv3.MemberListResponse, error) {
 	out, err := t.execEtcdctl(client, containerID, "member", "list", "-w", "json")
 	if err != nil {
@@ -301,7 +308,7 @@ func (t *AddMemberTask) getMembers(client transport.Client, containerID string) 
 }
 
 func (t *AddMemberTask) addMemberToCluster(masterClient transport.Client, containerID string, isLearner bool) (uint64, error) {
-	peerURLs := fmt.Sprintf("https://%s:2380", t.Learner.Host)
+	peerURLs := peerURLForHost(t.Learner.Host)
 	learnerMemberName, err := t.Learner.FetchMemberName()
 	if err != nil {
 		return 0, fmt.Errorf("failed to get learner member name: %w", err)
