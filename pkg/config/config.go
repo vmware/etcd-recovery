@@ -80,10 +80,16 @@ func (h *Host) Validate() error {
 		if h.SSH.Username == "" {
 			return fmt.Errorf("host %s: ssh.username is required", h.Name)
 		}
+		if (h.SSH.Password == "") == (h.SSH.PrivateKey == "") {
+			return fmt.Errorf("host %s: set exactly one of ssh.password and ssh.private_key", h.Name)
+		}
 	case h.VMTools != nil:
 		v := h.VMTools
 		if v.VCenterURL == "" || v.VM == "" || v.GuestUsername == "" {
 			return fmt.Errorf("host %s: vmtools requires vcenter_url, vm and guest_username", h.Name)
+		}
+		if v.VCenterUsername == "" || v.VCenterPassword == "" || v.GuestPassword == "" {
+			return fmt.Errorf("host %s: vmtools requires vcenter_username, vcenter_password and guest_password", h.Name)
 		}
 	default:
 		return fmt.Errorf("host %s: one of ssh and vmtools is required", h.Name)
