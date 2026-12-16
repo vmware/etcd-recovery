@@ -7,6 +7,7 @@ package commands
 import (
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -60,13 +61,8 @@ func executeCommandFunc(_ *cobra.Command, _ []string, userCmd string) {
 	}
 
 	if idx == len(hosts) {
-		for _, host := range hosts {
-			out, err := executeUserCommand(host, userCmd)
-			if err != nil {
-				log.Printf("Error executing command %q on host (%s: %s), output:\n %s\n error:\n %v\n", userCmd, host.Name, host.Host, string(out), err)
-				continue
-			}
-			printLog("output:\n %s\n", string(out))
+		if failed := executeOnAllHosts(hosts, userCmd, executeUserCommand); len(failed) > 0 {
+			log.Fatalf("Command %q failed on %d/%d hosts: %s", userCmd, len(failed), len(hosts), strings.Join(failed, ", "))
 		}
 	} else {
 		out, err := executeUserCommand(hosts[idx], userCmd)
@@ -77,12 +73,28 @@ func executeCommandFunc(_ *cobra.Command, _ []string, userCmd string) {
 	}
 }
 
+// executeOnAllHosts runs command on every host, continuing past failures, and
+// returns the hosts on which connecting or running the command failed.
+func executeOnAllHosts(hosts []*config.Host, command string, run func(*config.Host, string) ([]byte, error)) []string {
+	var failed []string
+	for _, host := range hosts {
+		out, err := run(host, command)
+		if err != nil {
+			log.Printf("Error executing command %q on host (%s: %s), output:\n %s\n error:\n %v\n", command, host.Name, host.Host, string(out), err)
+			failed = append(failed, fmt.Sprintf("%s (%s)", host.Name, host.Host))
+			continue
+		}
+		printLog("output:\n %s\n", string(out))
+	}
+	return failed
+}
+
 func executeUserCommand(host *config.Host, command string) ([]byte, error) {
 	printLog("Connecting to host (%s: %s)\n", host.Name, host.Host)
 
 	client, err := host.NewClient()
 	if err != nil {
-		log.Fatalf("Error creating ssh client to (%s: %s): %v", host.Name, host.Host, err)
+		return nil, fmt.Errorf("error creating client to (%s: %s): %w", host.Name, host.Host, err)
 	}
 	defer client.Close()
 
