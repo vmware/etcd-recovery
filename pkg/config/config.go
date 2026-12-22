@@ -80,8 +80,8 @@ func (h *Host) Validate() error {
 		if h.SSH.Username == "" {
 			return fmt.Errorf("host %s: ssh.username is required", h.Name)
 		}
-		if (h.SSH.Password == "") == (h.SSH.PrivateKey == "") {
-			return fmt.Errorf("host %s: set exactly one of ssh.password and ssh.private_key", h.Name)
+		if (h.SSH.Password == "") && (h.SSH.PrivateKey == "") {
+			return fmt.Errorf("host %s: set one of ssh.password and ssh.private_key", h.Name)
 		}
 	case h.VMTools != nil:
 		v := h.VMTools
