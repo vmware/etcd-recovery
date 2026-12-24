@@ -51,13 +51,13 @@ func NewClient(config *Config) (*Client, error) {
 	var hostKeyCallback ssh.HostKeyCallback
 	var err error
 
-	// configure Auth as per users config
+	// configure Auth as per user's config
 	auth, err = configureAuth(config.Password, config.PrivateKeyPath, config.PrivateKeyPassphrase)
 	if err != nil {
 		return nil, errors.New("failed to configure auth: " + err.Error())
 	}
 
-	// configure hostKeyCallback as per users config
+	// configure hostKeyCallback as per user's config
 	hostKeyCallback, err = configureHostKeyCallback(config.hostKeyCallBack)
 	if err != nil {
 		return nil, errors.New("failed to configure hostKeyCallBack: " + err.Error())
