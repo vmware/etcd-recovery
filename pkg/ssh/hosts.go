@@ -22,7 +22,7 @@ func DefaultKnownHosts() (ssh.HostKeyCallback, error) {
 	return knownhosts.New(path)
 }
 
-// DefaultKnownHostsPath returns default user knows hosts file.
+// DefaultKnownHostsPath returns default user known hosts file.
 func DefaultKnownHostsPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
