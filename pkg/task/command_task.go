@@ -94,10 +94,10 @@ func (t *CommandTask) Run(client transport.Client) (string, error) {
 	}
 
 	if lasterr != nil {
-		return "", fmt.Errorf("command '%s' failed after timed out, error: %w", t.Command, lasterr)
+		return "", fmt.Errorf("command '%s' failed after timing out, error: %w", t.Command, lasterr)
 	}
 
-	return "", fmt.Errorf("command '%s' failed after timed out", t.Command)
+	return "", fmt.Errorf("command '%s' failed after timing out", t.Command)
 }
 
 // Example usage:

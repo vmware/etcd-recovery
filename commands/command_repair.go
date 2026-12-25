@@ -59,7 +59,7 @@ Supported Modes:
 					mustAddMemberToCluster(hosts, masterMember, h)
 				}
 			default:
-				log.Fatalf("Invalid repair mode: %s, , valid modes are %v", repairMode, validModes)
+				log.Fatalf("Invalid repair mode: %s, valid modes are %v", repairMode, validModes)
 			}
 		},
 	}
@@ -122,7 +122,7 @@ func createOptions(hosts []*config.Host) []string {
 func mustSelectMember(hosts []*config.Host, msg string) *config.Host {
 	options := createOptions(hosts)
 	if len(options) == 0 {
-		log.Fatal("No any hosts to select")
+		log.Fatal("No hosts to select")
 	}
 
 	learnerIdx, _, err := cliui.Select(
