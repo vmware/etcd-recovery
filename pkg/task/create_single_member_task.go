@@ -6,6 +6,7 @@ package task
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -56,10 +57,12 @@ func (t *CreateSingleMemberClusterTask) Run(client transport.Client) (string, er
 	if oldContainerID != "" {
 		// verify if it is single member cluster by checking etcd member list
 		// if memberList contains more than one member, skip with warning
-		memberID, isSingleMember = isSingleMemberCluster(client, oldContainerID)
+		memberID, isSingleMember, err = isSingleMemberCluster(client, oldContainerID)
+		if err != nil {
+			return memberID, fmt.Errorf("failed to check whether etcd is a single-member cluster: %w", err)
+		}
 		if !isSingleMember {
-			log.Println("WARNING: the etcd instance is part of a multi-member cluster; aborting single-member cluster creation")
-			return memberID, nil
+			return memberID, errors.New("the etcd instance is part of a multi-member cluster; aborting single-member cluster creation")
 		}
 
 		localEtcdPath := filepath.Join(os.TempDir(), filepath.Base(t.BackupManifest))
@@ -119,7 +122,10 @@ func (t *CreateSingleMemberClusterTask) Run(client transport.Client) (string, er
 			}
 
 			//  Ensure it's a single member cluster
-			memberID, isSingleMember = isSingleMemberCluster(client, newContainerID)
+			memberID, isSingleMember, err = isSingleMemberCluster(client, newContainerID)
+			if err != nil {
+				return memberID, fmt.Errorf("failed to create a single-member cluster: %w", err)
+			}
 			if !isSingleMember {
 				return memberID, fmt.Errorf("failed to create a single-member cluster")
 			}
@@ -130,7 +136,10 @@ func (t *CreateSingleMemberClusterTask) Run(client transport.Client) (string, er
 			}
 
 			//  Ensure it's a single member cluster
-			memberID, isSingleMember = isSingleMemberCluster(client, oldContainerID)
+			memberID, isSingleMember, err = isSingleMemberCluster(client, oldContainerID)
+			if err != nil {
+				return memberID, fmt.Errorf("failed to create a single-member cluster: %w", err)
+			}
 			if !isSingleMember {
 				return memberID, fmt.Errorf("failed to create a single-member cluster")
 			}
@@ -215,12 +224,15 @@ func (t *CreateSingleMemberClusterTask) Run(client transport.Client) (string, er
 		}
 
 		// Final health check
-		if err := waitForEtcdHealthyCommandTask(client, newContainerID); err != nil {
+		if err = waitForEtcdHealthyCommandTask(client, newContainerID); err != nil {
 			return memberID, fmt.Errorf("final etcd health check failed: %w", err)
 		}
 
 		// Ensure it's a single member cluster
-		memberID, isSingleMember = isSingleMemberCluster(client, newContainerID)
+		memberID, isSingleMember, err = isSingleMemberCluster(client, newContainerID)
+		if err != nil {
+			return memberID, fmt.Errorf("failed to create a single-member cluster: %w", err)
+		}
 		if !isSingleMember {
 			return memberID, fmt.Errorf("failed to create a single-member cluster")
 		}
@@ -229,7 +241,11 @@ func (t *CreateSingleMemberClusterTask) Run(client transport.Client) (string, er
 	return memberID, nil
 }
 
-func isSingleMemberCluster(client transport.Client, containerID string) (string, bool) {
+// isSingleMemberCluster reports whether the etcd cluster has exactly one
+// member, and returns that member's ID (or the ID of the responding member
+// otherwise). An error is returned if the member list cannot be retrieved or
+// parsed, so callers never mistake a failed check for a multi-member cluster.
+func isSingleMemberCluster(client transport.Client, containerID string) (string, bool, error) {
 	// prepare command task to check if single member cluster
 	// use crictl exec to run etcdctl member list inside the etcd container
 	singleMemberTask := &CommandTask{
@@ -246,16 +262,16 @@ func isSingleMemberCluster(client transport.Client, containerID string) (string,
 	var memberListResponse clientv3.MemberListResponse
 	out, err := singleMemberTask.Run(client)
 	if err != nil {
-		return "", false
+		return "", false, fmt.Errorf("failed to list etcd members: %w", err)
 	}
 
 	if err := json.Unmarshal([]byte(out), &memberListResponse); err != nil {
-		return "", false
+		return "", false, fmt.Errorf("failed to parse etcd member list: %w", err)
 	}
 	if len(memberListResponse.Members) == 1 {
-		return strconv.FormatUint(memberListResponse.Members[0].ID, 10), true
+		return strconv.FormatUint(memberListResponse.Members[0].ID, 10), true, nil
 	}
-	return strconv.FormatUint(memberListResponse.Header.MemberId, 10), false
+	return strconv.FormatUint(memberListResponse.Header.MemberId, 10), false, nil
 }
 
 func waitForEtcdHealthyCommandTask(client transport.Client, containerID string) error {
