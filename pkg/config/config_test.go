@@ -107,18 +107,41 @@ func TestParseHostFromFile_LegacyFlatSSH(t *testing.T) {
 	require.ErrorContains(t, err, `unknown field "username"`)
 }
 
+func TestParseHostFromFile_RejectsMissingCredentials(t *testing.T) {
+	// The second host lacks SSH credentials; parsing must fail before any
+	// host is returned, so no VM is contacted with a partially valid config.
+	content := `[
+		{"name": "a", "host": "1.1.1.1", "ssh": {"username": "root", "password": "x"}},
+		{"name": "b", "host": "1.1.1.2", "ssh": {"username": "root"}}
+	]`
+	tmpFile := filepath.Join(t.TempDir(), "hosts.json")
+	require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
+
+	_, err := ParseHostFromFile(tmpFile)
+	require.ErrorContains(t, err, "host b: set exactly one of ssh.password and ssh.private_key")
+}
+
 func TestHostValidate(t *testing.T) {
-	vm := &VMToolsConfig{VCenterURL: "https://vc/sdk", VM: "/dc/vm/a", GuestUsername: "root"}
-	ssh := &SSHConfig{Username: "root"}
+	vm := &VMToolsConfig{
+		VCenterURL: "https://vc/sdk", VCenterUsername: "admin", VCenterPassword: "vcpass",
+		VM: "/dc/vm/a", GuestUsername: "root", GuestPassword: "pass",
+	}
+	ssh := &SSHConfig{Username: "root", Password: "pass"}
 	tests := []struct {
 		name    string
 		host    Host
 		wantErr bool
 	}{
 		{"ssh ok", Host{Name: "a", Host: "1.1.1.1", SSH: ssh}, false},
-		{"ssh missing username", Host{Name: "a", Host: "1.1.1.1", SSH: &SSHConfig{}}, true},
+		{"ssh missing username", Host{Name: "a", Host: "1.1.1.1", SSH: &SSHConfig{Password: "pass"}}, true},
+		{"ssh private key ok", Host{Name: "a", Host: "1.1.1.1", SSH: &SSHConfig{Username: "root", PrivateKey: "/root/.ssh/id_rsa"}}, false},
+		{"ssh no credentials", Host{Name: "a", Host: "1.1.1.1", SSH: &SSHConfig{Username: "root"}}, true},
+		{"ssh password and private key", Host{Name: "a", Host: "1.1.1.1", SSH: &SSHConfig{Username: "root", Password: "pass", PrivateKey: "/root/.ssh/id_rsa"}}, true},
 		{"vmtools ok", Host{Name: "a", Host: "1.1.1.1", VMTools: vm}, false},
 		{"vmtools incomplete", Host{Name: "a", Host: "1.1.1.1", VMTools: &VMToolsConfig{VCenterURL: "https://vc/sdk"}}, true},
+		{"vmtools missing vcenter_username", Host{Name: "a", Host: "1.1.1.1", VMTools: &VMToolsConfig{VCenterURL: "https://vc/sdk", VCenterPassword: "vcpass", VM: "/dc/vm/a", GuestUsername: "root", GuestPassword: "pass"}}, true},
+		{"vmtools missing vcenter_password", Host{Name: "a", Host: "1.1.1.1", VMTools: &VMToolsConfig{VCenterURL: "https://vc/sdk", VCenterUsername: "admin", VM: "/dc/vm/a", GuestUsername: "root", GuestPassword: "pass"}}, true},
+		{"vmtools missing guest_password", Host{Name: "a", Host: "1.1.1.1", VMTools: &VMToolsConfig{VCenterURL: "https://vc/sdk", VCenterUsername: "admin", VCenterPassword: "vcpass", VM: "/dc/vm/a", GuestUsername: "root"}}, true},
 		{"both transports", Host{Name: "a", Host: "1.1.1.1", SSH: ssh, VMTools: vm}, true},
 		{"no transport", Host{Name: "a", Host: "1.1.1.1"}, true},
 		{"missing host", Host{Name: "a", SSH: ssh}, true},
